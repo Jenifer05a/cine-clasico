@@ -5,12 +5,16 @@ const app = express();
 
 app.use(express.json());
 
-const VERIFY_TOKEN = "cineclasico";
-const PAGE_ACCESS_TOKEN = "EAATn6Npv4U4BST6zxGE48zzCR20N1c1rfZB0PutCZAzjqAG0QmZB6hgRZAFxHQYbgqMmZBfJPisqNU94bb5qZBxAdIydu05Nz4ZBXRF0jqDYrZCTBH7GZB3AEJh1aaiMiq95dc8el6QVZAOxGr5ZBRKvkcX9EIEkkKZCWY1WTvrb8eRxEtZCZCZC0ZC4iWCZCJMlkTaribZBvZAz2GmwoZCy0wZDZD";
+const VERIFY_TOKEN = process.env.VERIFY_TOKEN || "cineclasico";
+const PAGE_ACCESS_TOKEN = process.env.PAGE_ACCESS_TOKEN || "EAATn6Npv4U4BST6zxGE48zzCR20N1c1rfZB0PutCZAzjqAG0QmZB6hgRZAFxHQYbgqMmZBfJPisqNU94bb5qZBxAdIydu05Nz4ZBXRF0jqDYrZCTBH7GZB3AEJh1aaiMiq95dc8el6QVZAOxGr5ZBRKvkcX9EIEkkKZCWY1WTvrb8eRxEtZCZCZC0ZC4iWCZCJMlkTaribZBvZAz2GmwoZCy0wZDZD";
 
 function obtenerRespuesta(texto) {
-    // Convierte a minúsculas y elimina tildes para que reconozca búsquedas como "vertigo" o "metropolis"
-    const textoLimpio = texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    // Convertir a minúsculas, eliminar tildes y quitar espacios en los extremos
+    const textoLimpio = texto
+        .toLowerCase()
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
 
     const respuestas = {
         "hola": 
@@ -52,7 +56,7 @@ Marion Crane huye tras robar dinero de su empresa y se hospeda en el solitario B
 📖 ¿De qué trata?
 Un grupo de periodistas investiga la turbulenta vida del magnate de la prensa Charles Foster Kane para descubrir el significado de su última palabra antes de morir: "Rosebud".
 
-💡 Dato curioso: Orson Welles coescribió, directed y protagonizó la película con solo 25 años. Innovó la técnica del "enfoque profundo" (deep focus), permitiendo ver nítido tanto el primer plano como el fondo.`,
+💡 Dato curioso: Orson Welles coescribió, dirigió y protagonizó la película con solo 25 años. Innovó la técnica del "enfoque profundo" (deep focus), permitiendo ver nítido tanto el primer plano como el fondo.`,
 
         "vertigo":
 `🎬 Vértigo / De entre los muertos (1958)
@@ -128,13 +132,24 @@ Ambientada en el sur de EE. UU. durante la Guerra Civil, narra la supervivencia 
         "frases": "💬 'Frankly, my dear, I don't give a damn' — Lo que el viento se llevó (1939).\n💬 'Presiento que este es el comienzo de una hermosa amistad' — Casablanca (1942)."
     };
 
-    for (let clave in respuestas) {
+    // 1. PRIMERA BÚSQUEDA: Películas, directores, actores o extras (Excluimos el "hola")
+    const clavesEspecificas = Object.keys(respuestas).filter(clave => clave !== "hola");
+
+    for (let clave of clavesEspecificas) {
         let claveLimpia = clave.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+        // Expresión regular que busca la palabra exacta o contenido clave
         if (textoLimpio.includes(claveLimpia)) {
             return respuestas[clave];
         }
     }
 
+    // 2. SEGUNDA BÚSQUEDA: Saludos (Solo si no solicitó ninguna película específica)
+    if (textoLimpio.includes("hola") || textoLimpio.includes("buenas") || textoLimpio.includes("inicio")) {
+        return respuestas["hola"];
+    }
+
+    // 3. RESPUESTA POR DEFECTO
     return "No encontré esa película o director. Intenta escribir: Casablanca, Psicosis, Metrópolis, Vértigo, Hitchcock o 'recomiendame'.";
 }
 
@@ -157,8 +172,6 @@ app.post("/webhook", async (req, res) => {
     const body = req.body;
 
     if (body.object === "page") {
-        console.log("📩 Evento recibido desde Facebook:", JSON.stringify(body, null, 2));
-
         for (const entry of body.entry) {
             for (const event of entry.messaging || []) {
                 if (event.message && event.message.text) {
@@ -179,7 +192,7 @@ app.post("/webhook", async (req, res) => {
     }
 });
 
-// Función de envío a la Graph API (Versión v20.0)
+// Envío a la Graph API de Facebook
 async function enviarMensaje(id, texto) {
     try {
         await axios.post(
@@ -192,13 +205,15 @@ async function enviarMensaje(id, texto) {
                 params: { access_token: PAGE_ACCESS_TOKEN }
             }
         );
-        console.log("🚀 Respuesta enviada correctamente al usuario.");
+        console.log("🚀 Respuesta enviada correctamente.");
     } catch (error) {
         console.error("❌ Error enviando mensaje a Facebook:");
         console.error(error.response?.data || error.message);
     }
 }
 
-app.listen(3000, () => {
-    console.log("🤖 Bot iniciado en puerto 3000");
+// Puerto dinámico compatible con Render y local
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+    console.log(`🤖 Bot iniciado y escuchando en el puerto ${PORT}`);
 });
